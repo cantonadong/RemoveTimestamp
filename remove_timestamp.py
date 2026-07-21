@@ -119,6 +119,14 @@ def process_file(input_path: Path,
 # ═══════════════════════════════════════════════════════════════════════════
 
 def run_gui() -> None:
+    import os
+
+    # Must be set before QApplication is created so Qt picks up the OS
+    # display-scaling factor — otherwise the window renders tiny on
+    # high-DPI monitors (125%/150%/200% scaling on Windows).
+    os.environ.setdefault('QT_ENABLE_HIGHDPI_SCALING', '1')
+    os.environ.setdefault('QT_AUTO_SCREEN_SCALE_FACTOR', '1')
+
     from PyQt5.QtCore import Qt, QThread, pyqtSignal
     from PyQt5.QtGui import QFont
     from PyQt5.QtWidgets import (
@@ -128,6 +136,13 @@ def run_gui() -> None:
         QFrame, QSizePolicy, QMessageBox,
         QCheckBox, QGroupBox,
     )
+
+    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    if hasattr(QApplication, 'setHighDpiScaleFactorRoundingPolicy') \
+            and hasattr(Qt, 'HighDpiScaleFactorRoundingPolicy'):
+        QApplication.setHighDpiScaleFactorRoundingPolicy(
+            Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
 
     # ── Worker thread ─────────────────────────────────────────────────────────
     class Worker(QThread):
@@ -201,8 +216,8 @@ def run_gui() -> None:
         def __init__(self):
             super().__init__()
             self.setWindowTitle("Remove Timestamp")
-            self.setMinimumSize(600, 480)
-            self.resize(720, 560)
+            self.setMinimumSize(680, 540)
+            self.resize(820, 640)
             self._worker: Optional[Worker] = None
             self._apply_style()
             self._build()
@@ -219,16 +234,16 @@ def run_gui() -> None:
                 QMainWindow, QWidget { background: #f4f4f5; }
 
                 QLabel#title {
-                    font-size: 17px;
+                    font-size: 19px;
                     font-weight: bold;
                     color: #111827;
                 }
                 QLabel#subtitle {
-                    font-size: 11px;
+                    font-size: 12px;
                     color: #6b7280;
                 }
                 QLabel.sec {
-                    font-size: 11px;
+                    font-size: 12px;
                     font-weight: bold;
                     color: #374151;
                 }
@@ -237,8 +252,8 @@ def run_gui() -> None:
                     background: white;
                     border: 1px solid #d1d5db;
                     border-radius: 5px;
-                    padding: 7px 9px;
-                    font-size: 11px;
+                    padding: 8px 10px;
+                    font-size: 12px;
                     color: #111827;
                 }
                 QLineEdit:focus { border-color: #2563eb; }
@@ -247,8 +262,8 @@ def run_gui() -> None:
                     background: white;
                     border: 1px solid #d1d5db;
                     border-radius: 5px;
-                    padding: 6px 14px;
-                    font-size: 11px;
+                    padding: 7px 16px;
+                    font-size: 12px;
                     color: #374151;
                 }
                 QPushButton:hover   { background: #f9fafb; border-color: #9ca3af; }
@@ -259,8 +274,8 @@ def run_gui() -> None:
                     color: white;
                     border: none;
                     border-radius: 5px;
-                    padding: 9px 32px;
-                    font-size: 13px;
+                    padding: 10px 34px;
+                    font-size: 14px;
                     font-weight: bold;
                 }
                 QPushButton#convert:hover    { background: #1d4ed8; }
@@ -272,7 +287,7 @@ def run_gui() -> None:
                     border: 1px solid #d1d5db;
                     border-radius: 5px;
                     font-family: Consolas, "Courier New", monospace;
-                    font-size: 10.5px;
+                    font-size: 11.5px;
                     color: #111827;
                     padding: 6px;
                 }
@@ -297,13 +312,13 @@ def run_gui() -> None:
                 }
 
                 QCheckBox {
-                    font-size: 11px;
+                    font-size: 12px;
                     color: #374151;
                     spacing: 6px;
                 }
                 QCheckBox::indicator {
-                    width: 15px;
-                    height: 15px;
+                    width: 17px;
+                    height: 17px;
                     border: 1px solid #9ca3af;
                     border-radius: 3px;
                     background: white;
@@ -475,7 +490,7 @@ def run_gui() -> None:
 
     # ── launch ────────────────────────────────────────────────────────────────
     app = QApplication(sys.argv)
-    app.setFont(QFont("Segoe UI", 10))
+    app.setFont(QFont("Segoe UI", 11))
     win = Window()
     win.show()
     sys.exit(app.exec_())
