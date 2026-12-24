@@ -20,11 +20,11 @@ from typing import List, Optional, Tuple
 #  Core processing logic
 # ═══════════════════════════════════════════════════════════════════════════
 
-_TIMESTAMP_LINE   = re.compile(r'^\d{1,2}:\d{2}:\d{2}[.,]\d+\s*-->\s*\d{1,2}:\d{2}:\d{2}[.,]\d+')
-_INLINE_TIMESTAMP = re.compile(r'<\d{1,2}:\d{2}:\d{2}[.,]\d+>')
+_TIMESTAMP_LINE   = re.compile(r'^(?:\d+:)?\d{1,2}:\d{2}[.,]\d+\s*-->\s*(?:\d+:)?\d{1,2}:\d{2}[.,]\d+')
+_INLINE_TIMESTAMP = re.compile(r'<(?:\d+:)?\d{1,2}:\d{2}[.,]\d+>')
 _CUE_TAG          = re.compile(r'</?[a-zA-Z][^>]*>')
 _CUE_NUMBER       = re.compile(r'^\d+$')
-_VTT_META         = re.compile(r'^(WEBVTT|Kind:|Language:|NOTE\b|STYLE\b|REGION\b)')
+_VTT_BLOCK        = re.compile(r'^(NOTE|STYLE|REGION)\b')
 _NBSP             = ' '
 
 
@@ -44,13 +44,24 @@ def _deduplicate(lines: List[str]) -> List[str]:
     return out
 
 
-def clean_vtt(content: str) -> str:
+def _clean(content: str, vtt: bool) -> str:
+    lines = [line.strip() for line in content.splitlines()]
     collected: List[str] = []
-    for raw in content.splitlines():
-        line = raw.strip()
+    in_block = vtt          # the VTT header block ends at the first blank line
+    for i, line in enumerate(lines):
         if not line or line == _NBSP:
+            in_block = False
             continue
-        if _VTT_META.match(line) or _TIMESTAMP_LINE.match(line) or _CUE_NUMBER.match(line):
+        if _TIMESTAMP_LINE.match(line):
+            in_block = False
+            continue
+        after_blank = i == 0 or not lines[i - 1]
+        if vtt and after_blank and _VTT_BLOCK.match(line):
+            in_block = True
+        if in_block:
+            continue
+        # A cue identifier is the line right above the timing line; a number inside a cue is text.
+        if i + 1 < len(lines) and _TIMESTAMP_LINE.match(lines[i + 1]) and (_CUE_NUMBER.match(line) or (vtt and after_blank)):
             continue
         cleaned = _strip_inline(line)
         if cleaned and cleaned != _NBSP:
@@ -58,17 +69,22 @@ def clean_vtt(content: str) -> str:
     return '\n'.join(_deduplicate(collected))
 
 
-def clean_srt(content: str) -> str:
-    collected: List[str] = []
-    for raw in content.splitlines():
-        line = raw.strip()
-        if not line or _TIMESTAMP_LINE.match(line) or _CUE_NUMBER.match(line):
-            continue
-        cleaned = _strip_inline(line)
-        if cleaned:
-            collected.append(cleaned)
-    return '\n'.join(_deduplicate(collected))
+def clean_vtt(content: str) -> str:
+    return _clean(content, True)
 
+
+def clean_srt(content: str) -> str:
+    return _clean(content, False)
+
+
+def _read(path: Path) -> str:
+    data = path.read_bytes()
+    if data[:2] in (b'\xff\xfe', b'\xfe\xff'):
+        return data.decode('utf-16')
+    try:
+        return data.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return data.decode('latin-1')
 
 def postprocess_text(text: str, join_lines: bool, add_breaks: bool) -> str:
     """Optional post-processing applied after timestamp removal."""
@@ -94,10 +110,7 @@ def process_file(input_path: Path,
     if suffix not in ('.vtt', '.srt'):
         return False, f"Skipped — unsupported format: {input_path.name}"
     try:
-        try:
-            content = input_path.read_text(encoding='utf-8-sig')
-        except UnicodeDecodeError:
-            content = input_path.read_text(encoding='latin-1')
+        content = _read(input_path)
 
         clean = clean_vtt(content) if suffix == '.vtt' else clean_srt(content)
 
